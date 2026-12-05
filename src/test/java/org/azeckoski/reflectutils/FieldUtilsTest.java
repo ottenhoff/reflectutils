@@ -536,7 +536,7 @@ public class FieldUtilsTest {
 
         TestPrimitiveArray primitive = new TestPrimitiveArray();
         fu.setIndexedValue(primitive, "numbers[3]", "40");
-        assertArrayEquals(new int[] {10, 20, 0, 40}, primitive.numbers);
+        assertArrayEquals(new int[] {10, 20, 0, 40}, primitive.getNumbers());
 
         List<Integer> myList = new ArrayList<Integer>();
         myList.add(5);
@@ -1252,6 +1252,14 @@ public class FieldUtilsTest {
     }
 
     public static class TestPrimitiveArray {
-        public int[] numbers = {10, 20};
+        private int[] numbers = {10, 20};
+
+        public int[] getNumbers() {
+            return numbers;
+        }
+
+        public void setNumbers(int[] numbers) {
+            this.numbers = numbers.clone();
+        }
     }
 }

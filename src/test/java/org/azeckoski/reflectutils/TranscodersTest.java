@@ -5,7 +5,9 @@ import org.azeckoski.reflectutils.transcoders.Transcoder;
 import org.azeckoski.reflectutils.transcoders.XMLTranscoder;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -48,6 +50,7 @@ class TranscodersTest {
         payload.put("jdk", 21);
         payload.put("large", 3_000_000_000L);
         payload.put("decimal", 1.5);
+        payload.put("precise", new BigDecimal("9007199254740993.5"));
         payload.put("flag", true);
         payload.put("zip", "02138");
         payload.put("version", "1.50");
@@ -58,6 +61,24 @@ class TranscodersTest {
 
         assertEquals("reflectutils", decoded.get("project"));
         assertEquals(payload, decoded);
+    }
+
+    @Test
+    void xmlPreservesPrimitiveArrayElements() {
+        Transcoder transcoder = new XMLTranscoder();
+        Map<String, Object> values = Map.of("numbers", new int[] {1, 2}, "flags", new boolean[] {true, false});
+        Map<String, Object> decoded = transcoder.decode(transcoder.encode(values, null, null));
+        assertEquals(List.of(1, 2), decoded.get("numbers"));
+        assertEquals(List.of(true, false), decoded.get("flags"));
+    }
+
+    @Test
+    void xmlDecodesTypedScalarAtRoot() {
+        Transcoder transcoder = new XMLTranscoder();
+        assertEquals(Map.of(Transcoder.DATA_KEY, true), transcoder.decode(transcoder.encode(true, null, null)));
+        assertEquals(Map.of(Transcoder.DATA_KEY, 5), transcoder.decode(transcoder.encode(5, null, null)));
+        assertEquals(new BigDecimal("9007199254740993.5"),
+                transcoder.decode("<root><value type=\"number\">9007199254740993.5</value></root>").get("value"));
     }
 
     private static class TestBean {

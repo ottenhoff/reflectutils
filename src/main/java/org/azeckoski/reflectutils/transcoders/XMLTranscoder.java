@@ -3,7 +3,6 @@ package org.azeckoski.reflectutils.transcoders;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlProperty;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlText;
@@ -15,7 +14,11 @@ import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 
 import java.io.IOException;
+import java.lang.reflect.Array;
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -35,6 +38,10 @@ public class XMLTranscoder implements Transcoder {
     public XMLTranscoder(boolean humanOutput, boolean includeNulls) {
         SimpleModule scalarTypes = new SimpleModule();
         scalarTypes.addSerializer(Number.class, new TypedScalarSerializer<>(Number.class, "number"));
+        scalarTypes.addSerializer(BigDecimal.class, new TypedScalarSerializer<>(BigDecimal.class, "decimal"));
+        for (Class<?> arrayType : List.of(boolean[].class, short[].class, int[].class, long[].class, float[].class, double[].class)) {
+            scalarTypes.addSerializer(new PrimitiveArraySerializer(arrayType));
+        }
         TypedScalarSerializer<Boolean> booleanSerializer = new TypedScalarSerializer<>(Boolean.class, "boolean");
         scalarTypes.addSerializer(Boolean.class, booleanSerializer);
         scalarTypes.addSerializer(boolean.class, booleanSerializer);
@@ -81,6 +88,7 @@ public class XMLTranscoder implements Transcoder {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public Map<String, Object> decode(String string) {
         Objects.requireNonNull(string, "string cannot be null");
         try {
@@ -88,33 +96,30 @@ public class XMLTranscoder implements Transcoder {
             if (node == null || node.isNull()) {
                 return new LinkedHashMap<>();
             }
-            if (node.isObject()) {
-                Map<String, Object> result = mapper.convertValue(node, new TypeReference<Map<String, Object>>() {});
-                return sanitize(result);
+            Object decoded = coerceValue(mapper.convertValue(node, Object.class));
+            if (decoded instanceof Map<?, ?> map) {
+                return (Map<String, Object>) map;
             }
             Map<String, Object> result = new LinkedHashMap<>();
-            result.put(DATA_KEY, mapper.convertValue(node, Object.class));
-            return sanitize(result);
+            result.put(DATA_KEY, decoded);
+            return result;
         } catch (IOException e) {
             throw new IllegalArgumentException("Failed to decode XML", e);
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> sanitize(Map<String, Object> source) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        for (Map.Entry<String, Object> entry : source.entrySet()) {
-            result.put(entry.getKey(), coerceValue(entry.getValue()));
-        }
-        return result;
-    }
-
-    @SuppressWarnings("unchecked")
     private Object coerceValue(Object value) {
         if (value instanceof Map<?, ?> map) {
             if (map.size() == 2 && map.get("") instanceof String text) {
                 if ("number".equals(map.get("type"))) {
                     return parseNumber(text);
+                }
+                if ("decimal".equals(map.get("type"))) {
+                    try {
+                        return new BigDecimal(text);
+                    } catch (NumberFormatException ignored) {
+                        return text;
+                    }
                 }
                 if ("boolean".equals(map.get("type"))) {
                     return Boolean.valueOf(text);
@@ -125,7 +130,7 @@ public class XMLTranscoder implements Transcoder {
             return coerced;
         }
         if (value instanceof Iterable<?> iterable) {
-            java.util.List<Object> list = new java.util.ArrayList<>();
+            List<Object> list = new ArrayList<>();
             for (Object item : iterable) {
                 list.add(coerceValue(item));
             }
@@ -136,9 +141,30 @@ public class XMLTranscoder implements Transcoder {
 
     private Object parseNumber(String text) {
         try {
-            return NUMBERS.readValue(text, Number.class);
-        } catch (IOException e) {
+            Number number = NUMBERS.readValue(text, Number.class);
+            if (number instanceof Double && text.replace("+", "").replace("-", "").length() >= 17) {
+                return new BigDecimal(text);
+            }
+            return number;
+        } catch (IOException | NumberFormatException e) {
             return text;
+        }
+    }
+
+    private static class PrimitiveArraySerializer extends StdSerializer<Object> {
+
+        PrimitiveArraySerializer(Class<?> arrayType) {
+            super(arrayType, false);
+        }
+
+        @Override
+        public void serialize(Object array, JsonGenerator generator, SerializerProvider provider) throws IOException {
+            generator.writeStartArray(array);
+            int length = Array.getLength(array);
+            for (int index = 0; index < length; index++) {
+                provider.defaultSerializeValue(Array.get(array, index), generator);
+            }
+            generator.writeEndArray();
         }
     }
 

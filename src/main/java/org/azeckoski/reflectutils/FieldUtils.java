@@ -994,14 +994,15 @@ public class FieldUtils {
                 try {
                     int length = Array.getLength(indexedObject);
                     Class<?> componentType = indexedObject.getClass().getComponentType();
+                    Object converted = ReflectUtils.getInstance().convert(value, componentType);
                     if (index >= length) {
                         Object resized = Array.newInstance(componentType, index + 1);
                         System.arraycopy(indexedObject, 0, resized, 0, length);
-                        indexedObject = resized;
-                        setSimpleValue(obj, name, indexedObject);
+                        Array.set(resized, index, converted);
+                        setSimpleValue(obj, name, resized);
+                    } else {
+                        Array.set(indexedObject, index, converted);
                     }
-                    Object convert = ReflectUtils.getInstance().convert(value, componentType);
-                    Array.set(indexedObject, index, convert);
                 } catch (Exception e) {
                     throw new IllegalArgumentException("Failed to set index (" + index + ") for array of size (" + Array.getLength(indexedObject) + ") to value: " + value, e);
                 }
