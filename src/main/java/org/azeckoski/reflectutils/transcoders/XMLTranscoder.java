@@ -1,11 +1,18 @@
 package org.azeckoski.reflectutils.transcoders;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.dataformat.xml.XmlMapper;
+import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlProperty;
+import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlText;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.SerializerProvider;
+import com.fasterxml.jackson.databind.module.SimpleModule;
+import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -17,6 +24,8 @@ import java.util.Objects;
  */
 public class XMLTranscoder implements Transcoder {
 
+    private static final ObjectMapper NUMBERS = new ObjectMapper();
+
     private final XmlMapper mapper;
 
     public XMLTranscoder() {
@@ -24,7 +33,12 @@ public class XMLTranscoder implements Transcoder {
     }
 
     public XMLTranscoder(boolean humanOutput, boolean includeNulls) {
-        this.mapper = new XmlMapper();
+        SimpleModule scalarTypes = new SimpleModule();
+        scalarTypes.addSerializer(Number.class, new TypedScalarSerializer<>(Number.class, "number"));
+        TypedScalarSerializer<Boolean> booleanSerializer = new TypedScalarSerializer<>(Boolean.class, "boolean");
+        scalarTypes.addSerializer(Boolean.class, booleanSerializer);
+        scalarTypes.addSerializer(boolean.class, booleanSerializer);
+        this.mapper = XmlMapper.builder().addModule(scalarTypes).build();
         if (humanOutput) {
             this.mapper.enable(SerializationFeature.INDENT_OUTPUT);
         }
@@ -98,6 +112,14 @@ public class XMLTranscoder implements Transcoder {
     @SuppressWarnings("unchecked")
     private Object coerceValue(Object value) {
         if (value instanceof Map<?, ?> map) {
+            if (map.size() == 2 && map.get("") instanceof String text) {
+                if ("number".equals(map.get("type"))) {
+                    return parseNumber(text);
+                }
+                if ("boolean".equals(map.get("type"))) {
+                    return Boolean.valueOf(text);
+                }
+            }
             Map<String, Object> coerced = new LinkedHashMap<>();
             map.forEach((k, v) -> coerced.put(String.valueOf(k), coerceValue(v)));
             return coerced;
@@ -109,28 +131,31 @@ public class XMLTranscoder implements Transcoder {
             }
             return list;
         }
-        if (value instanceof String s) {
-            if (s.matches("[-+]?\\d+")) {
-                try {
-                    if (s.length() < 10) {
-                        return Integer.valueOf(s);
-                    }
-                    return Long.valueOf(s);
-                } catch (NumberFormatException ignored) {
-                    // fall back to double below
-                }
-            }
-            if (s.matches("[-+]?\\d*\\.\\d+")) {
-                try {
-                    return Double.valueOf(s);
-                } catch (NumberFormatException ignored) {
-                    return s;
-                }
-            }
-            if ("true".equalsIgnoreCase(s) || "false".equalsIgnoreCase(s)) {
-                return Boolean.valueOf(s);
-            }
-        }
         return value;
+    }
+
+    private Object parseNumber(String text) {
+        try {
+            return NUMBERS.readValue(text, Number.class);
+        } catch (IOException e) {
+            return text;
+        }
+    }
+
+    private record TypedScalar(@JacksonXmlProperty(isAttribute = true) String type, @JacksonXmlText String value) {
+    }
+
+    private static class TypedScalarSerializer<T> extends StdSerializer<T> {
+        private final String type;
+
+        TypedScalarSerializer(Class<T> valueClass, String type) {
+            super(valueClass);
+            this.type = type;
+        }
+
+        @Override
+        public void serialize(T value, JsonGenerator generator, SerializerProvider provider) throws IOException {
+            provider.defaultSerializeValue(new TypedScalar(type, value.toString()), generator);
+        }
     }
 }

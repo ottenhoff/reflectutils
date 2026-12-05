@@ -992,12 +992,14 @@ public class FieldUtils {
             }
             if (isArray) {
                 try {
-                    int length = ArrayUtils.size((Object[]) indexedObject);
+                    int length = Array.getLength(indexedObject);
+                    Class<?> componentType = indexedObject.getClass().getComponentType();
                     if (index >= length) {
-                        indexedObject = ArrayUtils.resize((Object[]) indexedObject, index + 1);
+                        Object resized = Array.newInstance(componentType, index + 1);
+                        System.arraycopy(indexedObject, 0, resized, 0, length);
+                        indexedObject = resized;
                         setSimpleValue(obj, name, indexedObject);
                     }
-                    Class<?> componentType = ArrayUtils.type((Object[]) indexedObject);
                     Object convert = ReflectUtils.getInstance().convert(value, componentType);
                     Array.set(indexedObject, index, convert);
                 } catch (Exception e) {

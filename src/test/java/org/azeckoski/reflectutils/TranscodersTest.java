@@ -46,12 +46,18 @@ class TranscodersTest {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("project", "reflectutils");
         payload.put("jdk", 21);
+        payload.put("large", 3_000_000_000L);
+        payload.put("decimal", 1.5);
+        payload.put("flag", true);
+        payload.put("zip", "02138");
+        payload.put("version", "1.50");
+        payload.put("literal", "true");
 
         String encoded = transcoder.encode(payload, null, null);
         Map<String, Object> decoded = transcoder.decode(encoded);
 
         assertEquals("reflectutils", decoded.get("project"));
-        assertEquals(21, decoded.get("jdk"));
+        assertEquals(payload, decoded);
     }
 
     private static class TestBean {

@@ -530,6 +530,14 @@ public class FieldUtilsTest {
         fu.setIndexedValue(sarray, "[0]", "AAA");
         assertEquals("AAA", sarray[0]);
 
+        int[] numbers = {10, 20};
+        fu.setIndexedValue(numbers, "[1]", "30");
+        assertEquals(30, numbers[1]);
+
+        TestPrimitiveArray primitive = new TestPrimitiveArray();
+        fu.setIndexedValue(primitive, "numbers[3]", "40");
+        assertArrayEquals(new int[] {10, 20, 0, 40}, primitive.numbers);
+
         List<Integer> myList = new ArrayList<Integer>();
         myList.add(5);
         myList.add(10);
@@ -1243,4 +1251,7 @@ public class FieldUtilsTest {
 
     }
 
+    public static class TestPrimitiveArray {
+        public int[] numbers = {10, 20};
+    }
 }
